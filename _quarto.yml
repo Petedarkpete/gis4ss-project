@@ -60,6 +60,8 @@ book:
     - 02-data.qmd
     - 03-model.qmd
     - 04-results.qmd
+    - 05-discussion.qmd
+    - 06-conclusion.qmd
 
   # Appendices list: list each appendix file here, in the order it should
   # appear in the book. Recommended naming convention: `references.qmd`,

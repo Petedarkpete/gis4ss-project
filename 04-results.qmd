@@ -9,6 +9,7 @@ This chapter reports the results of the analysis planned in @sec-model (dated 20
 
 ```{python}
 #| warning: false
+#| output: false
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -51,9 +52,65 @@ lambda_p = error_model.z_stat[-1][1]
 
 ## Main Finding
 
-Across the `{python} n_valid` Albany County census tracts with both a rent and an income estimate (of `{python} n_tracts` total), median household income is a statistically significant predictor of median gross rent: each additional dollar of median household income is associated with an increase of `{python} f"{income_coef:.4f}"` dollars in median gross rent (White's robust standard error `{python} f"{income_se:.4f}"`, p `{python} "< 0.001" if ols.t_stat[1][1] < 0.001 else f"= {ols.t_stat[1][1]:.3f}"`), and income explains `{python} f"{r_squared:.1%}"` of the variation in rent across tracts (R²).
+Across the `{python} n_valid` Albany County census tracts with both a rent and an income estimate (of `{python} n_tracts` total, 2020–2024 ACS 5-year estimates), each additional dollar of median household income is associated with an increase of `{python} f"{income_coef:.4f}"` dollars in median gross rent — the interval excludes 0 (White's robust standard error `{python} f"{income_se:.4f}"`, p `{python} "< 0.001" if ols.t_stat[1][1] < 0.001 else f"= {ols.t_stat[1][1]:.3f}"`) — and income explains `{python} f"{r_squared:.1%}"` of the variation in rent across tracts (R²).
 
-The OLS residuals themselves show significant positive spatial autocorrelation (Moran's I = `{python} f"{residual_moran.I:.3f}"`, p = `{python} f"{residual_moran.p_sim:.3f}"`), meaning nearby tracts' unexplained rent is more similar than chance — a plain income-only model is missing a spatial pattern. A spatial error model confirms this: the spatial error term is itself significant (λ = `{python} f"{lambda_coef:.3f}"`, p = `{python} f"{lambda_p:.4f}"`).
+The OLS residuals themselves show positive spatial autocorrelation that can be told from 0 (Moran's I = `{python} f"{residual_moran.I:.3f}"`, p = `{python} f"{residual_moran.p_sim:.3f}"`), meaning nearby tracts' unexplained rent is more similar than chance — a plain income-only model is missing a spatial pattern. A spatial error model supports this: the spatial error term's interval also excludes 0 (λ = `{python} f"{lambda_coef:.3f}"`, p = `{python} f"{lambda_p:.4f}"`).
+
+**Observation only.** This paragraph states what the regression and Moran's I found; it does not claim why income and rent are related, or why nearby tracts resemble each other (see Observation and Interpretation, below).
+
+## Local Clustering
+
+The analysis plan committed to local Moran's I on the outcome itself (not just the regression residuals above), to find which specific tracts drive the overall spatial pattern.
+
+```{python}
+#| label: fig-lisa-map
+#| fig-cap: "Local Moran's I cluster map of median gross rent, Albany County census tracts, 2024. High-high and low-low tracts are significant clusters (FDR-corrected, α = 0.05); grey tracts show no significant local clustering; hatched tracts are not in the analysis (no rent or income estimate). EPSG:26918 (NAD83 / UTM zone 18N)."
+
+import matplotlib.pyplot as plt
+from matplotlib_scalebar.scalebar import ScaleBar
+from esda.moran import Moran_Local
+
+y_rent = gdf_valid["median_rent"].values
+np.random.seed(42)
+local_rent = Moran_Local(y_rent, w_queen, permutations=999)
+
+def fdr_threshold_value(p_values, alpha=0.05):
+    sorted_p = np.sort(p_values)
+    n = len(sorted_p)
+    below = sorted_p <= (np.arange(1, n + 1) / n) * alpha
+    return sorted_p[below].max() if below.any() else 0.0
+
+fdr_thresh = fdr_threshold_value(local_rent.p_sim, 0.05)
+significant = local_rent.p_sim <= fdr_thresh
+n_significant = int(significant.sum())
+cluster_summary = f"{n_significant} of {n_valid}"
+
+labels = np.full(len(y_rent), "Not significant", dtype=object)
+labels[significant & (local_rent.q == 1)] = "High-high cluster"
+labels[significant & (local_rent.q == 3)] = "Low-low cluster"
+labels[significant & np.isin(local_rent.q, [2, 4])] = "High-low / low-high outlier"
+gdf_valid["lisa_cluster"] = labels
+
+lisa_colors = {
+    "High-high cluster": "#d7191c",
+    "Low-low cluster": "#2c7bb6",
+    "High-low / low-high outlier": "#fdae61",
+    "Not significant": "#e0e0e0",
+}
+
+fig, ax = plt.subplots(figsize=(7, 7))
+for label, color in lisa_colors.items():
+    subset = gdf_valid[gdf_valid["lisa_cluster"] == label]
+    if len(subset) > 0:
+        subset.plot(ax=ax, color=color, label=label, edgecolor="white", linewidth=0.3)
+gdf[gdf["median_rent"].isna() | gdf["median_income"].isna()].plot(ax=ax, facecolor="white", edgecolor="black", linewidth=0.3, hatch="///", label="Not in the analysis (no rent or income estimate)")
+ax.legend(loc="upper right", fontsize=8, title="Cluster type")
+ax.add_artist(ScaleBar(1, location="lower left"))
+ax.axis("off")
+plt.show()
+```
+
+The map in @fig-lisa-map reports `{python} cluster_summary` tracts whose local clustering can be told from 0 after false-discovery-rate correction (the same procedure used in @sec-model). **Observation only.** The map shows where these clusters are located; it does not explain why those specific tracts cluster — that is interpretation, deferred as noted below.
 
 ## Results Table
 
@@ -65,7 +122,7 @@ The OLS residuals themselves show significant positive spatial autocorrelation (
 
 : Spatial error model of median gross rent (US dollars per month) on median household income (US dollars per year), 82 Albany County census tracts. {#tbl-regression}
 
-@tbl-regression reports the spatial error model's coefficients. The unit of the income coefficient is dollars of rent per dollar of income; the intercept and its standard error are in dollars of rent.
+@tbl-regression reports the spatial error model's coefficients. The unit of the income coefficient is dollars of rent per dollar of income; the intercept and its standard error are in dollars of rent. **Observation only** — this table reports what the model estimated, not what the estimates mean for housing policy.
 
 ## Results Map
 
@@ -87,7 +144,7 @@ ax.axis("off")
 plt.show()
 ```
 
-@fig-rent-map shows the same pattern reported numerically above: tracts cluster, with higher-rent tracts concentrated toward the northeast of the county rather than scattered randomly, consistent with the significant positive spatial autocorrelation found in the Main Finding.
+@fig-rent-map shows the rent values underlying the pattern reported numerically above; where clustering is and is not present is better read from Moran's I (Main Finding) and the cluster map (@fig-lisa-map) than from this map's classification alone.
 
 ## Spatial Checks
 
@@ -105,10 +162,18 @@ cv_max = cv_rent.max()
 
 : Spatial checks promised in the proposal, with the estimate each one actually produced. {#tbl-checks}
 
-## What Changed Since the Analysis Plan
+**Observation only** — @tbl-checks reports what each check measured, not whether the resulting uncertainty changes the substantive conclusion; that judgment is interpretation, below.
 
-The 2026-11-01 analysis plan is followed as written, with one addition made after seeing the first results: the Lagrange multiplier diagnostics for choosing between a spatial lag and spatial error model were not anticipated in the plan, since the plan did not commit in advance to one specification. **Added after the first results:** running both LM tests and using the robust versions to choose the spatial error model, once the diagnostics came back ambiguous rather than pointing cleanly to one model.
+## What Changed, and What Remains
+
+**Changed since the 2026-11-01 analysis plan:** the Lagrange multiplier diagnostics for choosing between a spatial lag and spatial error model were not anticipated in the plan, since the plan did not commit in advance to one specification. **Added after the first results:** running both LM tests and using the robust versions to choose the spatial error model, once the diagnostics came back ambiguous rather than pointing cleanly to one model. The local Moran's I map (@fig-lisa-map) was planned from the start but not reported until this finalized version — Progress Report 9 reported only the global statistic.
+
+**What remains, going into the Discussion chapter:**
+
+- Deciding how to treat the lowest-reliability tracts (coefficient of variation up to `{python} f"{cv_max:.1%}"`) in any future version of the model, rather than weighting every tract equally
+- Revisiting the renter-vs-all-household income limitation named since the proposal — whether to switch to a renter-specific ACS table (B25119 or B25071) rather than continuing to name it only as a limitation
+- Developing the interpretation parked in `notes/2026-11-08-interpretation.md` into an actual Discussion chapter, now that Lecture 10 is covered
 
 ## Observation and Interpretation
 
-Everything above is observation: what the data and the models show, stated in their own terms. What this might mean for housing policy in Albany — whether this income-rent relationship reflects discrimination, supply constraints, or something else, and what if anything should be done about it — is interpretation, and is deliberately kept out of this chapter. That discussion is drafted in `notes/2026-11-08-interpretation.md`, dated, to be developed in Progress Report 10 once Lecture 10 (discussion and conclusions) has been covered.
+Every finding above — the Main Finding, @tbl-regression, @fig-rent-map, @fig-lisa-map, and @tbl-checks — is marked observation only, and is kept to what the data and models actually show. What any of it might mean for housing policy in Albany — whether the income-rent relationship reflects discrimination, supply constraints, or something else; why the specific tracts in @fig-lisa-map cluster where they do; and what if anything should be done about it — is interpretation, and is deliberately kept out of this chapter. That discussion is drafted in `notes/2026-11-08-interpretation.md`, dated, to be developed into the Discussion chapter now that Lecture 10 (discussion and conclusions) has been covered.

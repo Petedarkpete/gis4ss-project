@@ -1,0 +1,16 @@
+# Conclusion {#sec-conclusion}
+
+This project asked how housing affordability — median gross rent relative to median household income — varies across the 85 census tracts of Albany County, New York, using the 2024 American Community Survey 5-Year Estimates (period covered: 2020–2024). Across the 82 tracts with usable data, higher tract income is associated with higher tract rent, but income alone explains only 19.4% of the variation in rent between tracts (@sec-results). A meaningful share of what income does not explain has a spatial pattern: nearby tracts resemble each other in rent more than chance would predict, with 4 of 82 tracts whose local clustering can be told from 0 after false-discovery-rate correction (999 shuffles, seed 42), mapped in @sec-results.
+
+As detailed in @sec-discussion, this is an association, not a causal finding, and it describes tracts, not individual households. The main limitations — that the income variable is not renter-specific, that margin-of-error reliability varies widely by tract, that the choice of spatial weights affects which diagnostic model appears best supported, and that a single cross-sectional year cannot separate competing explanations for the income-rent relationship (including the reverse-causality possibility raised in Presentation 3) — all bound how far this conclusion can be pushed without pointing to a different direction for the main finding itself.
+
+Set against the broader literature, this modest, area-level result is consistent with research showing that affordability pressure in low-income neighborhoods is widespread and not fully explained by income alone [@acevedoGarciaNeighborhoodOpportunity2016; @hepburnBeyondGentrification2023]. The contribution of this project is not a new theory of why rent and income relate the way they do in Albany County, but a transparent, reproducible measurement of how much tract income explains (and does not explain) using open Census data, paired with an honest account of where that measurement can and cannot be trusted.
+
+## What Remains
+
+Work still open going into the final report and Presentation 4:
+
+- Resolving the renter-vs-all-household income limitation named since the proposal, if time allows, by substituting ACS table B25119 (renter household income) for B19013.
+- Correcting the factually incorrect claim in `01-proposal.qmd` (flagged in Progress Report 7 feedback) that ACS tables do not separate renter and owner income — they do, in B25119/B25071/B25070.
+- To consider adding a housing-stock or distance-to-downtown variable, as speculated in the interpretation notes, to test whether it absorbs some of the unexplained variance or the spatial error term.
+- Finalize the Script column in `data/documentation.csv` and complete the remaining standing items noted in the project log.

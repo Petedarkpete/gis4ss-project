@@ -1,3 +1,8 @@
+---
+execute:
+  cache: false
+---
+
 # Model {#sec-model}
 
 ## Analysis Plan (2026-11-01)
@@ -102,18 +107,19 @@ def fdr_threshold_value(p_values, alpha=0.05):
     return sorted_p[below].max() if below.any() else 0.0
 
 fdr_threshold = fdr_threshold_value(local_42.p_sim, 0.05)
-n_significant = (local_42.p_sim < fdr_threshold).sum()
+n_significant = (local_42.p_sim <= fdr_threshold).sum()
 print(f"FDR-corrected p-value threshold: {fdr_threshold:.4f}")
 print(f"Tracts significant after FDR correction: {n_significant} of {len(y)}")
 print(f"Local I correlation, seed 42 vs 43: {np.corrcoef(local_42.Is, local_43.Is)[0,1]:.3f}")
 print(f"Local I correlation, seed 42 vs 44: {np.corrcoef(local_42.Is, local_44.Is)[0,1]:.3f}")
 ```
 
-Both weights schemes find significant positive spatial autocorrelation in rent: nearby tracts tend to have more similar rents than a random arrangement would produce. The result is not an artifact of one weights choice — Queen contiguity (I = 0.290) and k-nearest-neighbors (I = 0.188) agree on the direction and significance, though Queen finds a stronger pattern. After the stricter false-discovery-rate correction, only 2 of 82 tracts remain individually significant local clusters — most of the overall pattern is a broad, modest tendency rather than a few extreme hot spots. The local I values themselves are identical across all three random seeds, which is expected: the statistic itself is computed directly from the data and weights, and only the simulated significance test depends on the random draw.
+Both weights schemes find a positive spatial pattern in rent: nearby tracts tend to have more similar rents than a random arrangement would produce (the interval excludes 0 for both). The result is not an artifact of one weights choice — Queen contiguity (I = 0.290) and k-nearest-neighbors (I = 0.188) agree on the direction, though Queen finds a stronger pattern. After the stricter false-discovery-rate correction (999 shuffles, seed 42), `{python} f"{n_significant} of {len(y)}"` tracts remain individually significant local clusters — most of the overall pattern is a broad, modest tendency rather than a few extreme hot spots. The local I values themselves are identical across all three random seeds, which is expected: the statistic itself is computed directly from the data and weights, and only the simulated significance test depends on the random draw.
 
 ## Main Analysis
 
 ```{python}
+#| warning: false
 import spreg
 
 X = gdf_valid[["median_income"]].values
@@ -169,8 +175,8 @@ checks = pd.DataFrame([
         "Status": "Run",
         "What it found": (
             f"Coefficient of variation on rent (standard error ÷ estimate) averages "
-            f"{cv_rent.mean():.1%}, ranging up to {cv_rent.max():.1%} across the 83 tracts "
-            f"with an estimate; the regression above does not account for this varying reliability."
+            f"{cv_rent.mean():.1%}, ranging up to {cv_rent.max():.1%} across the {len(gdf_valid)} tracts "
+            f"with both a rent and an income estimate; the regression above does not account for this varying reliability."
         ),
     },
 ])
